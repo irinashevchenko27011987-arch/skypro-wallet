@@ -1,5 +1,6 @@
 <template>
   <div class="wrapper">
+    <BaseHeader :show-nav="false" />
     <div class="container-register">
       <div class="modal">
         <div class="modal__block">
@@ -67,7 +68,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-
+import BaseHeader from '../components/BaseHeader.vue'
 const name = ref('')
 const login = ref('')
 const password = ref('')
