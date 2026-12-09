@@ -1,5 +1,6 @@
 <template>
   <div class="wrapper">
+    <BaseHeader :show-nav="false" />
     <div class="container-login">
       <div class="modal">
         <div class="modal__block">
@@ -53,6 +54,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import BaseHeader from '../components/BaseHeader.vue'
 
 const errors = ref({ login: false, password: false })
 const login = ref('')
