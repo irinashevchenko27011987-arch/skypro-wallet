@@ -27,7 +27,7 @@
                     <td>{{ item.amount }} ₽</td>
                     <td class="action-cell">
                       <button type="button" class="delete-btn" @click="deleteExpense(item.id)">
-                        <img src="../assets/bag.svg" />
+                        <img :src="bagIcon" alt="Удалить" />
                       </button>
                     </td>
                   </tr>
@@ -100,8 +100,6 @@
                 />
               </div>
 
-              <p v-if="errorMessage" class="error-text">{{ errorMessage }}</p>
-
               <button type="submit" class="submit-btn" :disabled="hasError()">
                 Добавить новый расход
               </button>
@@ -116,18 +114,14 @@
 <script setup>
 import BaseHeader from '../components/BaseHeader.vue'
 import { ref } from 'vue'
-defineProps({
-  showNav: {
-    type: Boolean,
-    default: true,
-  },
-})
+import bagIcon from '../assets/bag.svg'
 import foodIcon from '../assets/food.svg'
 import carIcon from '../assets/car.svg'
 import homeIcon from '../assets/home.svg'
 import gameboyIcon from '../assets/gameboy.svg'
 import teacherIcon from '../assets/teacher.svg'
 import otherIcon from '../assets/other.svg'
+
 const categories = [
   { name: 'Еда', icon: foodIcon },
   { name: 'Транспорт', icon: carIcon },
@@ -425,7 +419,7 @@ function deleteExpense(id) {
 }
 
 @media (max-width: 960px) {
-  .expenses-grid {
+  .expenses {
     grid-template-columns: 1fr;
   }
 }
