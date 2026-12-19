@@ -6,6 +6,10 @@ defineProps({
     default: true,
   },
 })
+
+function logout() {
+  localStorage.removeItem('user')
+}
 </script>
 <template>
   <header class="header">
@@ -25,7 +29,9 @@ defineProps({
             >Анализ расходов</RouterLink
           >
         </nav>
-        <RouterLink v-if="showNav" to="/login" class="header__exit _hover"> Выйти </RouterLink>
+        <RouterLink v-if="showNav" to="/login" class="header__exit _hover" @click="logout">
+          Выйти
+        </RouterLink>
       </div>
     </div>
   </header>
