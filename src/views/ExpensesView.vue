@@ -8,7 +8,12 @@
           <section class="card table-card">
             <h2 class="card-title">Таблица расходов</h2>
 
-            <div class="table-wrapper">
+            <p v-if="isLoading" class="status-text">Загрузка расходов...</p>
+            <p v-else-if="expenses.length === 0" class="status-text">
+              Расходов пока нет. Добавьте первый справа!
+            </p>
+
+            <div v-else class="table-wrapper">
               <table class="expenses-table">
                 <thead>
                   <tr>
@@ -20,13 +25,18 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="item in expenses" :key="item.id">
+                  <tr v-for="item in expenses" :key="item._id">
                     <td>{{ item.description }}</td>
-                    <td>{{ item.category }}</td>
-                    <td>{{ item.date }}</td>
-                    <td>{{ item.amount }} ₽</td>
+                    <td>{{ categoryToRu[item.category] || item.category }}</td>
+                    <td>{{ formatDisplayDate(item.date) }}</td>
+                    <td>{{ item.sum }} ₽</td>
                     <td class="action-cell">
-                      <button type="button" class="delete-btn" @click="deleteExpense(item.id)">
+                      <button
+                        type="button"
+                        class="delete-btn"
+                        title="Удалить расход"
+                        @click="deleteExpense(item._id)"
+                      >
                         <img :src="bagIcon" alt="Удалить" />
                       </button>
                     </td>
@@ -35,28 +45,29 @@
               </table>
             </div>
           </section>
+
           <section class="card form-card">
             <h2 class="card-title">Новый расход</h2>
 
-            <form class="expense-form" @submit.prevent="addExpense">
+            <form class="expense-form" novalidate @submit.prevent="addExpense">
               <div class="form-group">
-                <label class="form-label"
-                  >Описание <span v-if="errors.description" class="required-star">*</span></label
-                >
+                <label class="form-label">
+                  Описание <span v-if="errors.description" class="required-star">*</span>
+                </label>
                 <input
                   v-model="description"
                   type="text"
                   class="form-input"
                   :class="{ _filled: description.trim(), _error: errors.description }"
-                  placeholder="Введите описание"
+                  placeholder="Введите описание (от 4 символов)"
                   @input="clearError('description')"
                 />
               </div>
 
               <div class="form-group">
-                <label class="form-label"
-                  >Категория<span v-if="errors.category" class="required-star">*</span></label
-                >
+                <label class="form-label">
+                  Категория <span v-if="errors.category" class="required-star">*</span>
+                </label>
                 <div class="categories-list">
                   <button
                     v-for="cat in categories"
@@ -73,26 +84,27 @@
               </div>
 
               <div class="form-group">
-                <label class="form-label"
-                  >Дата<span v-if="errors.date" class="required-star">*</span></label
-                >
+                <label class="form-label">
+                  Дата <span v-if="errors.date" class="required-star">*</span>
+                </label>
                 <input
                   v-model="date"
                   type="text"
                   class="form-input"
                   :class="{ _filled: date.trim(), _error: errors.date }"
-                  placeholder="Введите дату"
+                  placeholder="ДД.ММ.ГГГГ"
                   @input="clearError('date')"
                 />
               </div>
 
               <div class="form-group">
-                <label class="form-label"
-                  >Сумма<span v-if="errors.amount" class="required-star">*</span></label
-                >
+                <label class="form-label">
+                  Сумма <span v-if="errors.amount" class="required-star">*</span>
+                </label>
                 <input
                   v-model="amount"
                   type="number"
+                  step="0.01"
                   class="form-input"
                   :class="{ _filled: amount, _error: errors.amount }"
                   placeholder="Введите сумму"
@@ -100,8 +112,10 @@
                 />
               </div>
 
-              <button type="submit" class="submit-btn" :disabled="hasError()">
-                Добавить новый расход
+              <p v-if="serverError" class="error-text">{{ serverError }}</p>
+
+              <button type="submit" class="submit-btn" :disabled="hasError() || isSubmitting">
+                {{ isSubmitting ? 'Добавление...' : 'Добавить новый расход' }}
               </button>
             </form>
           </section>
@@ -112,44 +126,39 @@
 </template>
 
 <script setup>
+import { ref, onMounted } from 'vue'
 import BaseHeader from '../components/BaseHeader.vue'
-import { ref } from 'vue'
-import bagIcon from '../assets/bag.svg'
+import { getTransactions, addTransaction, deleteTransaction } from '../services/transactions.js'
 import foodIcon from '../assets/food.svg'
 import carIcon from '../assets/car.svg'
 import homeIcon from '../assets/home.svg'
 import gameboyIcon from '../assets/gameboy.svg'
 import teacherIcon from '../assets/teacher.svg'
 import otherIcon from '../assets/other.svg'
+import bagIcon from '../assets/bag.svg'
 
 const categories = [
-  { name: 'Еда', icon: foodIcon },
-  { name: 'Транспорт', icon: carIcon },
-  { name: 'Жилье', icon: homeIcon },
-  { name: 'Развлечения', icon: gameboyIcon },
-  { name: 'Образование', icon: teacherIcon },
-  { name: 'Другое', icon: otherIcon },
+  { name: 'Еда', key: 'food', icon: foodIcon },
+  { name: 'Транспорт', key: 'transport', icon: carIcon },
+  { name: 'Жилье', key: 'housing', icon: homeIcon },
+  { name: 'Развлечения', key: 'joy', icon: gameboyIcon },
+  { name: 'Образование', key: 'education', icon: teacherIcon },
+  { name: 'Другое', key: 'others', icon: otherIcon },
 ]
 
-const expenses = ref([
-  { id: 1, description: 'Пятерочка', category: 'Еда', date: '03.07.2024', amount: 3500 },
-  { id: 2, description: 'Яндекс Такси', category: 'Транспорт', date: '03.07.2024', amount: 730 },
-  { id: 3, description: 'Аптека Вита', category: 'Другое', date: '03.07.2024', amount: 1200 },
-  { id: 4, description: 'Бургер Кинг', category: 'Еда', date: '03.07.2024', amount: 950 },
-  { id: 5, description: 'Деливери', category: 'Еда', date: '02.07.2024', amount: 1320 },
-  { id: 6, description: 'Кофейня №1', category: 'Еда', date: '02.07.2024', amount: 400 },
-  { id: 7, description: 'Бильярд', category: 'Развлечения', date: '29.06.2024', amount: 600 },
-  { id: 8, description: 'Перекресток', category: 'Еда', date: '29.06.2024', amount: 2360 },
-  { id: 9, description: 'Лукойл', category: 'Транспорт', date: '29.06.2024', amount: 1000 },
-  { id: 10, description: 'Летуаль', category: 'Другое', date: '29.06.2024', amount: 4300 },
-  { id: 11, description: 'Яндекс Такси', category: 'Транспорт', date: '28.06.2024', amount: 320 },
-  { id: 12, description: 'Перекресток', category: 'Еда', date: '28.06.2024', amount: 1360 },
-  { id: 13, description: 'Деливери', category: 'Еда', date: '28.06.2024', amount: 2320 },
-  { id: 14, description: 'Вкусвилл', category: 'Еда', date: '27.06.2024', amount: 1220 },
-  { id: 15, description: 'Кофейня №1', category: 'Еда', date: '27.07.2024', amount: 920 },
-  { id: 16, description: 'Вкусвилл', category: 'Еда', date: '26.06.2024', amount: 840 },
-  { id: 17, description: 'Кофейня №1', category: 'Еда', date: '26.07.2024', amount: 920 },
-])
+const categoryToRu = {
+  food: 'Еда',
+  transport: 'Транспорт',
+  housing: 'Жилье',
+  joy: 'Развлечения',
+  education: 'Образование',
+  others: 'Другое',
+}
+
+const expenses = ref([])
+const isLoading = ref(false)
+const isSubmitting = ref(false)
+const serverError = ref('')
 
 const description = ref('')
 const selectedCategory = ref('')
@@ -162,39 +171,111 @@ const errors = ref({
   date: false,
   amount: false,
 })
+
+function getToken() {
+  const user = JSON.parse(localStorage.getItem('user'))
+  return user?.token || ''
+}
+
+onMounted(async () => {
+  isLoading.value = true
+  serverError.value = ''
+  try {
+    expenses.value = await getTransactions(getToken())
+  } catch (error) {
+    serverError.value = error.message
+  } finally {
+    isLoading.value = false
+  }
+})
+
 const hasError = () =>
   errors.value.description || errors.value.category || errors.value.date || errors.value.amount
+
 function clearError(field) {
   errors.value[field] = false
+  serverError.value = ''
 }
 
-function addExpense() {
-  errors.value.description = !description.value.trim()
-  errors.value.category = !selectedCategory.value
-  errors.value.date = !date.value.trim()
-  errors.value.amount = !amount.value || Number(amount.value) <= 0
-  if (hasError()) {
-    return
-  }
-  expenses.value.unshift({
-    id: Date.now(),
-    description: description.value.trim(),
-    category: selectedCategory.value,
-    date: date.value.trim(),
-    amount: Number(amount.value),
-  })
-
-  description.value = ''
-  selectedCategory.value = ''
-  date.value = ''
-  amount.value = ''
-}
 function selectCategory(categoryName) {
   selectedCategory.value = categoryName
   clearError('category')
 }
-function deleteExpense(id) {
-  expenses.value = expenses.value.filter((item) => item.id !== id)
+
+function isValidDate(dateString) {
+  const regex = /^(\d{2})\.(\d{2})\.(\d{4})$/
+  const match = dateString.trim().match(regex)
+  if (!match) return false
+
+  const day = Number(match[1])
+  const month = Number(match[2])
+  const year = Number(match[3])
+
+  if (month < 1 || month > 12 || day < 1) return false
+
+  const dateObj = new Date(year, month - 1, day)
+  return (
+    dateObj.getFullYear() === year && dateObj.getMonth() === month - 1 && dateObj.getDate() === day
+  )
+}
+
+function formatApiDate(dateString) {
+  const [day, month, year] = dateString.trim().split('.')
+  return `${Number(month)}-${Number(day)}-${year}`
+}
+
+function formatDisplayDate(isoDate) {
+  const d = new Date(isoDate)
+  if (Number.isNaN(d.getTime())) return isoDate
+  const day = String(d.getDate()).padStart(2, '0')
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const year = d.getFullYear()
+  return `${day}.${month}.${year}`
+}
+
+async function addExpense() {
+  const parsedAmount = Number(String(amount.value).replace(',', '.'))
+
+  errors.value.description = description.value.trim().length < 4
+  errors.value.category = !selectedCategory.value
+  errors.value.date = !isValidDate(date.value)
+  errors.value.amount = !amount.value || Number.isNaN(parsedAmount) || parsedAmount <= 0
+
+  if (hasError()) {
+    return
+  }
+
+  const categoryObj = categories.find((c) => c.name === selectedCategory.value)
+
+  isSubmitting.value = true
+  serverError.value = ''
+  try {
+    await addTransaction(getToken(), {
+      description: description.value.trim(),
+      sum: parsedAmount,
+      category: categoryObj.key,
+      date: formatApiDate(date.value),
+    })
+    expenses.value = await getTransactions(getToken())
+
+    description.value = ''
+    selectedCategory.value = ''
+    date.value = ''
+    amount.value = ''
+  } catch (error) {
+    serverError.value = error.message
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+async function deleteExpense(id) {
+  try {
+    await deleteTransaction(getToken(), id)
+    expenses.value = await getTransactions(getToken())
+  } catch (error) {
+    serverError.value = error.message
+  }
 }
 </script>
 
@@ -240,7 +321,11 @@ function deleteExpense(id) {
   color: #000000;
   margin-bottom: 24px;
 }
-
+.status-text {
+  font-size: 14px;
+  color: #999999;
+  margin-top: 16px;
+}
 .table-wrapper {
   width: 100%;
   max-height: 480px;
@@ -344,6 +429,7 @@ function deleteExpense(id) {
 
   &[type='number'] {
     -moz-appearance: textfield;
+    appearance: textfield;
   }
   &._error {
     border: 0.7px solid #f84d4d;

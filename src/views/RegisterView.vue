@@ -68,12 +68,14 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { registerUser } from '@/services/auth.js'
 import BaseHeader from '../components/BaseHeader.vue'
 const name = ref('')
 const login = ref('')
 const password = ref('')
 const errors = ref({ name: false, login: false, password: false })
 const errorMessage = ref('')
+const isLoading = ref(false)
 const router = useRouter()
 
 function clearErrors() {
@@ -81,7 +83,7 @@ function clearErrors() {
   errors.value = { name: false, login: false, password: false }
 }
 
-function handleRegister() {
+async function handleRegister() {
   errors.value.name = !name.value.trim()
   errors.value.login = !login.value.trim()
   errors.value.password = !password.value.trim()
@@ -91,8 +93,21 @@ function handleRegister() {
       'Упс! Введенные вами данные некорректны. Введите данные корректно и повторите попытку.'
     return
   }
-
-  router.push('/')
+  isLoading.value = true
+  try {
+    const user = await registerUser({
+      name: name.value.trim(),
+      login: login.value.trim(),
+      password: password.value.trim(),
+    })
+    localStorage.setItem('user', JSON.stringify(user))
+    router.push('/')
+  } catch (error) {
+    errors.value = { name: true, login: true, password: true }
+    errorMessage.value = error.message
+  } finally {
+    isLoading.value = false
+  }
 }
 </script>
 

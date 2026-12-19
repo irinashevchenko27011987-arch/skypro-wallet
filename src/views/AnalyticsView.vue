@@ -14,32 +14,22 @@
             </div>
 
             <div class="calendar__scroll">
-              <div class="calendar__month">
-                <h3 class="calendar__month-title">Июль 2024</h3>
+              <div v-for="month in calendarMonths" :key="month.title" class="calendar__month">
+                <h3 class="calendar__month-title">{{ month.title }}</h3>
                 <div class="calendar__cells">
                   <div
-                    v-for="day in julyDays"
-                    :key="'july-' + day"
-                    class="calendar__cell _cell-day"
-                    :class="{ '_active-day': isDaySelected(formatDayId('07', day)) }"
-                    @click="selectDay(formatDayId('07', day))"
-                  >
-                    {{ day }}
-                  </div>
-                </div>
-              </div>
-              <div class="calendar__month">
-                <h3 class="calendar__month-title">Август 2024</h3>
-                <div class="calendar__cells">
-                  <div v-for="n in 3" :key="'empty-' + n" class="calendar__cell"></div>
+                    v-for="n in month.emptyStart"
+                    :key="'empty-' + n"
+                    class="calendar__cell"
+                  ></div>
                   <div
-                    v-for="day in augustDays"
-                    :key="'august-' + day"
+                    v-for="day in month.days"
+                    :key="day.id"
                     class="calendar__cell _cell-day"
-                    :class="{ '_active-day': isDaySelected(formatDayId('08', day)) }"
-                    @click="selectDay(formatDayId('08', day))"
+                    :class="{ '_active-day': isDaySelected(day.id) }"
+                    @click="selectDay(day.id)"
                   >
-                    {{ day }}
+                    {{ day.num }}
                   </div>
                 </div>
               </div>
@@ -72,20 +62,110 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import BaseHeader from '../components/BaseHeader.vue'
+import { getTransactionsByPeriod } from '../services/transactions.js'
 
 const weekDays = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс']
 
-const julyDays = Array.from({ length: 31 }, (_, i) => i + 1)
-const augustDays = Array.from({ length: 31 }, (_, i) => i + 1)
+const monthTitles = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+]
 
-const startDate = ref('2024-07-10')
-const endDate = ref('2024-07-10')
-function formatDayId(monthNumber, day) {
-  const dayStr = String(day).padStart(2, '0')
-  return `2024-${monthNumber}-${dayStr}`
+const monthGenitive = [
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
+]
+
+// Автоматическая генерация всех 12 месяцев указанного года
+function generateYearCalendar(year) {
+  return monthTitles.map((title, monthIndex) => {
+    const daysCount = new Date(year, monthIndex + 1, 0).getDate()
+    const firstDayWeek = new Date(year, monthIndex, 1).getDay()
+    const emptyStart = firstDayWeek === 0 ? 6 : firstDayWeek - 1
+
+    const monthStr = String(monthIndex + 1).padStart(2, '0')
+    const days = Array.from({ length: daysCount }, (_, i) => {
+      const dayNum = i + 1
+      const dayStr = String(dayNum).padStart(2, '0')
+      return {
+        num: dayNum,
+        id: `${year}-${monthStr}-${dayStr}`,
+      }
+    })
+
+    return {
+      title: `${title} ${year}`,
+      emptyStart,
+      days,
+    }
+  })
 }
+
+const calendarMonths = generateYearCalendar(2026)
+
+// Выбранная дата по умолчанию
+const startDate = ref('2026-12-19')
+const endDate = ref('2026-12-19')
+
+// Данные с сервера
+const periodTransactions = ref([])
+const isLoading = ref(false)
+const serverError = ref('')
+
+function getToken() {
+  const user = JSON.parse(localStorage.getItem('user'))
+  return user?.token || ''
+}
+
+// Перевод даты из '2026-12-19' в формат API '12-19-2026' (М-Д-ГГГГ)
+function toApiPeriodDate(dayId) {
+  const [year, month, day] = dayId.split('-')
+  return `${Number(month)}-${Number(day)}-${year}`
+}
+
+// Запрос транзакций за выбранный период
+async function fetchAnalytics() {
+  isLoading.value = true
+  serverError.value = ''
+  try {
+    periodTransactions.value = await getTransactionsByPeriod(getToken(), {
+      start: toApiPeriodDate(startDate.value),
+      end: toApiPeriodDate(endDate.value),
+    })
+  } catch (error) {
+    serverError.value = error.message
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onMounted(() => {
+  fetchAnalytics()
+})
+
+// Выбор одного дня или диапазона в календаре
 function selectDay(dayId) {
   if (startDate.value === endDate.value && startDate.value !== dayId) {
     if (dayId > startDate.value) {
@@ -98,6 +178,8 @@ function selectDay(dayId) {
     startDate.value = dayId
     endDate.value = dayId
   }
+
+  fetchAnalytics()
 }
 
 function isDaySelected(dayId) {
@@ -105,33 +187,33 @@ function isDaySelected(dayId) {
 }
 
 function formatReadableDate(dayId) {
-  const [, month, day] = dayId.split('-')
-  const monthName = month === '07' ? 'июля' : 'августа'
-  return `${Number(day)} ${monthName} 2024`
+  const [year, month, day] = dayId.split('-')
+  const monthName = monthGenitive[Number(month) - 1] || ''
+  return `${Number(day)} ${monthName} ${year}`
 }
 
+// Подсчёт сумм по категориям для графика
 const chartData = computed(() => {
-  const isSingleDay = startDate.value === endDate.value
-
-  if (isSingleDay) {
-    return [
-      { name: 'Еда', amount: 3590, color: '#D9B6FF' },
-      { name: 'Транспорт', amount: 1835, color: '#FFB53D' },
-      { name: 'Жилье', amount: 0, color: '#6EE4FE' },
-      { name: 'Развлечения', amount: 1250, color: '#B0AEFF' },
-      { name: 'Образование', amount: 600, color: '#BCEC30' },
-      { name: 'Другое', amount: 2306, color: '#FFB9B8' },
-    ]
-  }
-
-  return [
-    { name: 'Еда', amount: 21990, color: '#D9B6FF' },
-    { name: 'Транспорт', amount: 11046, color: '#FFB53D' },
-    { name: 'Жилье', amount: 0, color: '#6EE4FE' },
-    { name: 'Развлечения', amount: 13050, color: '#B0AEFF' },
-    { name: 'Образование', amount: 0, color: '#BCEC30' },
-    { name: 'Другое', amount: 19106, color: '#FFB9B8' },
+  const categoriesConfig = [
+    { key: 'food', name: 'Еда', color: '#D9B6FF' },
+    { key: 'transport', name: 'Транспорт', color: '#FFB53D' },
+    { key: 'housing', name: 'Жилье', color: '#6EE4FE' },
+    { key: 'joy', name: 'Развлечения', color: '#B0AEFF' },
+    { key: 'education', name: 'Образование', color: '#BCEC30' },
+    { key: 'others', name: 'Другое', color: '#FFB9B8' },
   ]
+
+  return categoriesConfig.map((cat) => {
+    const sum = periodTransactions.value
+      .filter((item) => item.category === cat.key)
+      .reduce((acc, item) => acc + Number(item.sum || 0), 0)
+
+    return {
+      name: cat.name,
+      amount: sum,
+      color: cat.color,
+    }
+  })
 })
 
 const totalAmount = computed(() => chartData.value.reduce((sum, item) => sum + item.amount, 0))
